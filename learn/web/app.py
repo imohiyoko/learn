@@ -21,7 +21,6 @@
   LEARN_TOKEN        アクセス用のトークン。127.0.0.1 以外で待ち受けるときは必須
   LEARN_CLAUDE       claude コマンドのパス（既定：claude）
   LEARN_CLAUDE_ARGS  claude に渡す追加の引数（例：--model sonnet）
-  LEARN_ON_INBOX     --runner loop で、依頼や返信を inbox/ に置くたびに実行するコマンド
 """
 import argparse
 import errno
