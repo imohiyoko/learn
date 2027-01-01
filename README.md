@@ -112,6 +112,27 @@ ANTHROPIC_API_KEY=sk-ant-... python3 webui/server.py --runner cli   # API キー
 - 同時に動かせる作業は1つだけです。問題の作成には数分かかります
 - 使うモデルを変えたいときは `LEARN_CLAUDE_ARGS="--model sonnet"`
 
+### コマンドやエージェントから使う（CLI・HTTP API）
+
+ブラウザでできる操作は、起動中のサーバーに対して `scripts/learn.py` からも行えます。結果は JSON で出ます。操作の一覧は `--help`（`bank --help` のように各グループにもあります）。
+
+```bash
+python3 scripts/learn.py state
+python3 scripts/learn.py run prepare --tag <タグ> --wait   # Claude に依頼して、返事まで待つ
+python3 scripts/learn.py bank add --json question.json     # 問題を1問登録する（- なら標準入力）
+```
+
+問題の登録は `POST /api/bank/items` です。`body` と `key` の書き方は `templates/bank/` と同じで、front matter はサーバーが付けます（択一の `key` は `answer:` の front matter だけ書きます）。
+
+```json
+{"kind": "choice", "tags": ["<タグ>"], "concepts": ["<タグ>/<論点>"], "difficulty": 2,
+ "body": "問題文\n\n- ア 選択肢\n- イ 選択肢", "key": "---\nanswer: ア\n---\n\n解説"}
+```
+
+登録した問題は `verified: false` で入り、`/prepare`（`run prepare`）の verifier が確認するまで出題されません。
+
+API を直接呼ぶときは、書き込み（POST・PUT）に `X-Learn: 1`、トークンを決めて起動したサーバーには `X-Learn-Token` のヘッダーを付けます。接続先は `--url` か `LEARN_URL`（既定：http://127.0.0.1:4870）、トークンは `LEARN_TOKEN` です。
+
 ### スマホなど別の端末から使う
 
 既定では自分の PC（127.0.0.1）からしか開けません。同じ LAN の端末から使うときはトークンを決めて起動し、`?token=` 付きの URL を一度開きます（以後は Cookie で覚えます）。

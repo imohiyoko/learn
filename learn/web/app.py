@@ -39,7 +39,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from learn.web import files
-from learn.web.bank import bank_detail, list_bank, restore_bank, save_bank, trash_bank
+from learn.web.bank import bank_detail, create_bank, list_bank, restore_bank, save_bank, trash_bank
 from learn.web.files import safe_child
 from learn.web.glossary import add_term, ask_message, glossary, record_ask, update_term_state
 from learn.web.home import analysis, list_items, profile_status, state
@@ -249,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
                     record_ask(qid, part, kind, text)
                     job = self.jobs.reply(jid, ask_message(qid, part, kind, text))
                 return self.send_json({"job": job})
+            if path == "/api/bank/items":
+                return self.send_json({"item": create_bank(body)})
             if path == "/api/sets":
                 if profile_status() != "ok":
                     return self.error(409, "先に試験の設定をしてください")

@@ -17,6 +17,8 @@
 
 学習データ（`exam/`・`examples/`・`questions/`・`rubrics/`・`answers/`・`results/`・`log/`・`refs/`・`inbox/`・`bank/`・`sets/`・`reports/`）は `.gitignore` で追跡対象外にしている。雛形だけを共有するリポジトリなので、これらを `git add -f` しない。
 
+起動中の web UI があるときは、問題の登録などブラウザでできる操作は CLI（`scripts/learn.py`。`--help` で一覧）からも行えます（使い方は README.md）。
+
 ## ディレクトリの約束
 
 各ファイルの形と、どのスキル・スクリプトが読み書きするかの一覧は `docs/formats.md`。記録（`log/*.jsonl`）の1行の形は `schema/` が正（`templates/*-line.json` はその例）。
