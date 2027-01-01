@@ -9,14 +9,16 @@ import os
 import re
 import shutil
 
-from learn import core, route
+from learn import core, fill, route
 from learn.web import files
-from learn.web.files import TAG_RE, read_jsonl, safe_child
-from learn.web.sets import list_sets, load_set
+from learn.web.files import TAG_RE, now_iso, read_jsonl, safe_child
+from learn.web.sets import CHOICE_RE, SET_LOCK, list_sets, load_set
 
 
 KINDS = tuple(route.KIND_WEIGHT)  # choice / fill / short / long
 MAX_TEXT = 200_000
+NEW_ID_RE = re.compile(r"^b-[a-z0-9][a-z0-9_-]{0,100}$")
+ID_SUFFIX = {"choice": "c", "fill": "f", "short": "s", "long": "l"}
 
 
 def trash_dirs():
@@ -276,3 +278,81 @@ def restore_bank(iid):
             raise RuntimeError("同じ id の正解キーがバンクにあります")
         shutil.move(str(kp), str(files.BANK_KEYS / p.name))
     shutil.move(str(p), str(files.BANK_ITEMS / p.name))
+
+
+def _new_id(kind, tag, concepts):
+    """/prepare と同じ形の id（b-<タグ>-<論点の語>-c<番号>、長文は b-<タグ>-l<番号>）。ゴミ箱の id も避ける"""
+    word = [] if kind == "long" else [concepts[0].split("/")[1]]
+    base = "-".join(["b", tag, *word, ID_SUFFIX[kind]])
+    n = 1
+    while _taken(f"{base}{n}"):
+        n += 1
+    return f"{base}{n}"
+
+
+def _taken(iid):
+    name = iid + ".md"
+    return any((d / name).exists() for d in (files.BANK_ITEMS, files.BANK_KEYS, *trash_dirs()))
+
+
+def _text(body, k, what):
+    v = body.get(k)
+    if not isinstance(v, str) or not v.strip() or len(v) > MAX_TEXT:
+        raise ValueError(f"{what}を指定してください")
+    return v.replace("\r\n", "\n").strip()
+
+
+def _check_answerable(kind, text, key):
+    """セットで出したときに答え合わせできる形かを確かめる（形式の詳細は templates/bank/）"""
+    meta, key_body = core.front_matter(key), core.body_of(key)
+    if kind == "choice":
+        labels = [m.group(1) for m in map(CHOICE_RE.match, text.splitlines()) if m]
+        if len(labels) < 2 or len(labels) != len(set(labels)):
+            raise ValueError("択一の本文には「- ア 選択肢」の行を2つ以上、記号を重ねずに書いてください")
+        if meta.get("answer") not in labels:
+            raise ValueError("択一の正解キーは、先頭の front matter に answer: <選択肢の記号> を書いてください")
+    elif kind == "fill":
+        blanks, answers = fill.blanks(text), fill.key_answers(key_body)
+        if not blanks or any(b not in answers for b in blanks):
+            raise ValueError("穴埋めは本文に［ア］の形の空欄を置き、正解キーに空欄ごとの「- ア：正解」を書いてください")
+
+
+def create_bank(body):
+    """問題を1問登録する。verified: false で入り、/prepare の verifier が確認するまで出題しない"""
+    kind = body.get("kind")
+    if kind not in KINDS:
+        raise ValueError(f"kind は {' / '.join(KINDS)} のどれかです")
+    tags = _clean_list(body.get("tags"), TAG_RE, "分野タグ", True)
+    concepts = _clean_list(body.get("concepts", []), route.CONCEPT_RE, "論点", kind != "long")
+    known = route.load_concepts(route.paths(files.ROOT))
+    unknown = [c for c in concepts if known and c not in known]
+    if unknown:
+        raise ValueError(f"exam/concepts.md にない論点です：{'、'.join(unknown)}")
+    d = body.get("difficulty", 2)
+    if type(d) not in (int, str) or str(d) not in ("1", "2", "3"):
+        raise ValueError("難しさは 1・2・3 のどれかです")
+    minutes = body.get("time_min", 1 if kind == "choice" else 5)
+    if type(minutes) is not int or not 1 <= minutes <= 600:
+        raise ValueError("time_min は1〜600の整数です")
+    text, key = _text(body, "body", "本文（body）"), _text(body, "key", "正解キー（key）") + "\n"
+    if text.startswith("---"):
+        raise ValueError("本文に front matter は書かないでください（サーバーが付けます）")
+    _check_answerable(kind, text, key)
+    iid = body.get("id")
+    if iid is not None and (not isinstance(iid, str) or not NEW_ID_RE.fullmatch(iid)):
+        raise ValueError("id は b- で始まる英小文字・数字・- _ です")
+    with SET_LOCK:  # 同じ id を2つの登録が取らないように
+        if iid is None:
+            iid = _new_id(kind, tags[0], concepts)
+        elif _taken(iid):
+            raise RuntimeError("同じ id の問題があります")
+        head = {"id": iid, "kind": kind, "tags": _fmt_list(tags), "concepts": _fmt_list(concepts),
+                "difficulty": str(d), "time_min": minutes, "created_at": now_iso(), "verified": "false"}
+        key = set_meta(key, {"id": iid}) if FM_RE.match(key) else f"---\nid: {iid}\n---\n\n{key}"
+        files.BANK_KEYS.mkdir(parents=True, exist_ok=True)
+        files.BANK_ITEMS.mkdir(parents=True, exist_ok=True)
+        # 正解キーを先に書く（/prepare と同じ順。キーのない問題を一覧に出さない）
+        _write(files.BANK_KEYS / f"{iid}.md", key)
+        _write(files.BANK_ITEMS / f"{iid}.md",
+               "---\n" + "".join(f"{k}: {v}\n" for k, v in head.items()) + "---\n\n" + text + "\n")
+    return bank_detail(iid)

@@ -18,6 +18,7 @@ ALLOWED = {
     "stats": {"core"},
     "analyze": {"core", "model"},
     "route": {"core", "model"},
+    "cli": set(),  # サーバーは HTTP で呼ぶ
 }
 
 # learn/web/ の中の向き（app だけが全部を読む）
