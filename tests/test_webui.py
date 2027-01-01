@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -28,6 +29,8 @@ class WebUITest(unittest.TestCase):
         for d in ("exam", "questions", "rubrics", "answers", "results", "log"):
             (cls.tmp / d).mkdir()
         files.configure(cls.tmp)
+        # 手元で登録したコマンドをテストが実行しないようにする
+        cls.hook_file, jobs.HOOK_FILE = jobs.HOOK_FILE, cls.tmp / "on-inbox"
         os.environ["LEARN_CLAUDE"] = str(ROOT / "tests" / "fake_claude.py")
         cls.srv = app.make_server("127.0.0.1", 0, runner="cli")
         cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
@@ -38,6 +41,7 @@ class WebUITest(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
         files.configure(ROOT)
+        jobs.HOOK_FILE = cls.hook_file
         shutil.rmtree(cls.tmp)
 
     def call(self, path, method="GET", body=None, headers=None):
@@ -144,6 +148,22 @@ class WebUITest(unittest.TestCase):
         self.assertEqual(code, 404)
         code, _ = self.call("/api/answers/..%2Fexam%2Fprofile", "PUT", {"text": "x"})
         self.assertEqual(code, 404)
+
+    def test_06_inbox_hook(self):
+        """登録したコマンドは、依頼を inbox/ に置くと実行される。"""
+        marker = self.tmp / "hook-ran"
+        touch = "import pathlib, sys; pathlib.Path(sys.argv[1]).touch()"
+        jobs.HOOK_FILE.write_text(shlex.join([sys.executable, "-c", touch, str(marker)]), encoding="utf-8")
+        try:
+            jobs.InboxJobs().start("/review", "振り返り")
+            for _ in range(100):
+                if marker.exists():
+                    break
+                time.sleep(0.1)
+            self.assertTrue(marker.exists())
+        finally:
+            jobs.HOOK_FILE.unlink()
+            shutil.rmtree(self.tmp / "inbox")
 
     def test_06_inbox(self):
         """--runner loop：依頼を inbox/ に置き、Claude Code（/inbox）の返事を読む。"""

@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -212,6 +213,30 @@ INBOX_NOTE = """<!-- learn web UI からの依頼。Claude Code の /inbox ス�
 """
 
 
+# 依頼を置いた直後に実行するコマンド（1行）。環境ごとに違うので、使う人が /register-hook で登録する。
+# このフォルダの外に置くのは、依頼を処理する Claude Code（acceptEdits はこのフォルダの中の編集を
+# 確認なしで通す）が、サーバーの実行するコマンドを黙って書き換えられないようにするため。
+HOOK_FILE = Path.home() / ".config" / "learn" / "on-inbox"
+
+
+def inbox_hook():
+    """登録されたコマンド。登録が無ければ空"""
+    try:
+        return HOOK_FILE.read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def run_inbox_hook(cmd):
+    """登録されたコマンドを実行する。失敗しても依頼は inbox/ に残るので、記録だけする"""
+    try:
+        r = subprocess.run(shlex.split(cmd), cwd=files.ROOT, stdin=subprocess.DEVNULL, timeout=60)
+        if r.returncode != 0:
+            print(f"登録されたコマンドが終了コード {r.returncode} で終わりました", file=sys.stderr, flush=True)
+    except Exception as e:
+        print(f"登録されたコマンドを実行できません: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
+
 class InboxJobs:
     """claude を自分では起動せず、依頼を inbox/ に置くだけのやり方。
 
@@ -298,6 +323,10 @@ class InboxJobs:
 
     def _write_user(self, d, n, text):
         self._write_atomic(d / f"{n:03d}-user.md", INBOX_NOTE + "\n" + text.strip() + "\n")
+        # 依頼を置いたことをすぐ知らせる。依頼の内容は引数に渡さず、画面の応答も待たせない
+        cmd = inbox_hook()
+        if cmd:
+            threading.Thread(target=run_inbox_hook, args=(cmd,), daemon=True).start()
 
     def start(self, prompt, title, target=None):
         with self.lock:
