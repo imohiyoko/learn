@@ -96,6 +96,7 @@ claude                           # 別のターミナルで、このフォルダ
 - いつもの Claude Code（サブスクリプションでも API キーでも）をそのまま使います。1つのセッションが回り続けるので、会話の流れも引き継がれます
 - 放っておいても進むように、`claude --permission-mode acceptEdits` で起動するか、`python3 scripts/stats.py` `python3 scripts/analyze.py` `date` `mkdir` などを許可しておくと止まりません
 - 依頼は並べて置けます。返事が来るまで、画面には「Claude Code が拾うのを待っています」と出ます
+- 定期的な確認を待たずに処理を始めたいときは、`LEARN_ON_INBOX` にコマンドを指定してサーバーを起動します。依頼や返信を置くたびに1回実行されます（シェルは通さず、依頼の内容は渡しません）。失敗しても依頼は `inbox/` に残ります
 
 ### B. サーバーが `claude -p` で処理する（API キーでも可）
 
